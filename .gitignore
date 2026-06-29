@@ -1,0 +1,58 @@
+# Build artifacts
+tomato
+tomato.exe
+*.o
+*.a
+*.so
+
+# Object files and binaries
+build/
+bin/
+obj/
+
+# Logs and temporary files
+*.log
+*.tmp
+core
+*.core
+
+# Editor and IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# State files from scripts
+/tmp/tomato-client-state
+
+# Compiled binaries in scripts or elsewhere
+scripts/tomato
+
+# Debug symbols
+*.dSYM/
+
+# Dependencies (if any future submodules)
+**/deps/
+
+# Test outputs
+test_*
+*.test
+
+# Coverage
+*.gcda
+*.gcno
+lcov.info
+
+# Do not ignore source, docs, scripts, Makefile
+!src/
+!include/
+!docs/
+!scripts/
+!Makefile
+!README.md
+!LICENSE
