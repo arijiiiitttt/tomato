@@ -1,18 +1,6 @@
-/* ══════════════════════════════════════════════════════════════════
- *  server.c — Server mode: listens for encrypted client packets,
- *             forwards plaintext to TUN; reads TUN and broadcasts
- *             encrypted packets back to all known peers.
- *
- *  Bugs fixed vs v1.0:
- *    - UDP socket fd leaked on bind() failure → now closed before return
- *    - UDP socket fd leaked on tun_alloc/configure failure → same fix
- *    - malloc() result not checked before use → added NULL guard + abort
- * ══════════════════════════════════════════════════════════════════ */
+
 #include "tomato.h"
 
-/* ── Helpers ────────────────────────────────────────────────────── */
-
-/* Close both fds and return -1 (used in error paths). */
 static int server_cleanup_and_fail(tomato_ctx_t *ctx, const char *msg)
 {
     if (msg) log_msg(ctx, LOG_ERROR, "%s", msg);
@@ -21,7 +9,6 @@ static int server_cleanup_and_fail(tomato_ctx_t *ctx, const char *msg)
     return -1;
 }
 
-/* ── Peer table ─────────────────────────────────────────────────── */
 
 static peer_t *peer_get_or_add(tomato_ctx_t *ctx, struct sockaddr_in *addr)
 {
@@ -51,7 +38,6 @@ static peer_t *peer_get_or_add(tomato_ctx_t *ctx, struct sockaddr_in *addr)
     return NULL;
 }
 
-/* ── TUN → UDP forwarding thread ───────────────────────────────── */
 
 typedef struct { tomato_ctx_t *ctx; } tun2udp_arg_t;
 
@@ -97,7 +83,6 @@ static void *server_tun2udp(void *arg)
     return NULL;
 }
 
-/* ── Main server entry point ────────────────────────────────────── */
 
 int server_run(tomato_ctx_t *ctx)
 {
@@ -113,7 +98,6 @@ int server_run(tomato_ctx_t *ctx)
     ctx->udp_fd = -1;
     ctx->tun_fd = -1;
 
-    /* ── UDP socket ─────────────────────────────────────────────── */
     ctx->udp_fd = socket(AF_INET, SOCK_DGRAM, 0);
     if (ctx->udp_fd < 0) {
         perror("socket");
@@ -130,14 +114,12 @@ int server_run(tomato_ctx_t *ctx)
     if (bind(ctx->udp_fd,
              (struct sockaddr *)&bind_addr, sizeof(bind_addr)) < 0) {
         perror("bind");
-        /* FIX: close udp_fd before returning (was leaked in v1.0) */
+      
         return server_cleanup_and_fail(ctx, NULL);
     }
 
     log_msg(ctx, LOG_INFO, "[server] Listening on UDP port %d", TOMATO_PORT);
 
-    /* ── TUN interface ──────────────────────────────────────────── */
-    /* FIX: close udp_fd on any TUN failure (was leaked in v1.0) */
     if (tun_alloc(ctx) < 0)
         return server_cleanup_and_fail(ctx, "[server] tun_alloc failed");
 
@@ -147,8 +129,6 @@ int server_run(tomato_ctx_t *ctx)
     log_msg(ctx, LOG_INFO, "[server] TUN %s up  (local %s  peer %s)",
             ctx->tun_dev, ctx->tun_ip, ctx->tun_peer);
 
-    /* ── TUN→UDP thread ─────────────────────────────────────────── */
-    /* FIX: check malloc() result before dereferencing (was NULL-deref in v1.0) */
     tun2udp_arg_t *a = malloc(sizeof(*a));
     if (!a) {
         return server_cleanup_and_fail(ctx, "[server] malloc failed");
@@ -156,7 +136,7 @@ int server_run(tomato_ctx_t *ctx)
     a->ctx = ctx;
     pthread_create(&tun2udp_tid, NULL, server_tun2udp, a);
 
-    /* ── Main loop: UDP → TUN ───────────────────────────────────── */
+   
     while (ctx->running) {
         fd_set rfds;
         struct timeval tv;
@@ -172,7 +152,7 @@ int server_run(tomato_ctx_t *ctx)
             log_msg(ctx, LOG_ERROR, "[server] select: %s", strerror(errno));
             break;
         }
-        if (sel == 0) continue;   /* timeout — check ctx->running */
+        if (sel == 0) continue;   
 
         peer_len = sizeof(peer_addr);
         nrecv = recvfrom(ctx->udp_fd, wire, sizeof(wire), 0,
@@ -208,7 +188,6 @@ int server_run(tomato_ctx_t *ctx)
             log_msg(ctx, LOG_WARN, "[server] TUN write: %s", strerror(errno));
     }
 
-    /* ── Shutdown ───────────────────────────────────────────────── */
     pthread_join(tun2udp_tid, NULL);
     close(ctx->udp_fd); ctx->udp_fd = -1;
     close(ctx->tun_fd); ctx->tun_fd = -1;

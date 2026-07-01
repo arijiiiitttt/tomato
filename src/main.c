@@ -1,15 +1,5 @@
-/* ══════════════════════════════════════════════════════════════════
- *  main.c — Tomato VPN entry point
- *
- *  1. Parse arguments
- *  2. Derive AES-256 key from shared password (PBKDF2-SHA256)
- *  3. Resolve server address (client mode only)
- *  4. Register signal handlers (SIGINT / SIGTERM)
- *  5. Dispatch to server_run() or client_run()
- * ══════════════════════════════════════════════════════════════════ */
 #include "tomato.h"
 
-/* Global pointer used by signal handler */
 static tomato_ctx_t *g_ctx = NULL;
 
 static void signal_handler(int sig)
@@ -28,15 +18,10 @@ int main(int argc, char *argv[])
     char password[256]    = {0};
     char remote_host[256] = {0};
 
-    /* Fixed zero-salt for deterministic PBKDF2.
-     * Both server and client must arrive at the same AES key from
-     * the same password, so we use a shared constant salt.
-     * A production system would exchange a random salt during a
-     * cryptographic handshake (e.g. ECDH key agreement).          */
     static const uint8_t FIXED_SALT[SALT_SIZE] = {
         0x74, 0x6F, 0x6D, 0x61, 0x74, 0x6F, 0x56, 0x50,
         0x4E, 0x73, 0x61, 0x6C, 0x74, 0x31, 0x32, 0x33
-    };  /* ASCII: "tomatoVPNsalt123" */
+    };  
 
     memset(&ctx, 0, sizeof(ctx));
     ctx.udp_fd = -1;
@@ -50,15 +35,13 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
 
-    /* ── Key derivation ─────────────────────────────────────────── */
     if (crypto_derive_key(&ctx.crypto, password, FIXED_SALT) < 0) {
         log_msg(&ctx, LOG_ERROR, "Key derivation failed");
         return EXIT_FAILURE;
     }
-    /* Wipe password from memory immediately after use */
+
     memset(password, 0, sizeof(password));
 
-    /* ── Resolve server address (client only) ───────────────────── */
     if (ctx.mode == MODE_CLIENT) {
         memset(&ctx.server_addr, 0, sizeof(ctx.server_addr));
         ctx.server_addr.sin_family = AF_INET;
@@ -71,12 +54,10 @@ int main(int argc, char *argv[])
         }
     }
 
-    /* ── Signal handlers ─────────────────────────────────────────── */
     g_ctx = &ctx;
     signal(SIGINT,  signal_handler);
     signal(SIGTERM, signal_handler);
 
-    /* ── Print config ────────────────────────────────────────────── */
     log_msg(&ctx, LOG_INFO, "Mode      : %s",
             ctx.mode == MODE_SERVER ? "SERVER" : "CLIENT");
     log_msg(&ctx, LOG_INFO, "TUN local : %s", ctx.tun_ip);
@@ -87,7 +68,6 @@ int main(int argc, char *argv[])
     log_msg(&ctx, LOG_INFO, "KDF       : PBKDF2-SHA256 (%d rounds)",
             PBKDF2_ITERATIONS);
 
-    /* ── Run ─────────────────────────────────────────────────────── */
     ctx.running = 1;
     int ret;
 

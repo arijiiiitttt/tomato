@@ -1,13 +1,5 @@
 #!/bin/bash
-# ══════════════════════════════════════════════════════════════════
-#  scripts/server-setup.sh
-#  Run on a fresh Linux VPS to set up Tomato VPN as a server
-#  with full NAT and IP forwarding so clients can browse the internet.
-#
-#  Usage:
-#    chmod +x scripts/server-setup.sh
-#    sudo ./scripts/server-setup.sh
-# ══════════════════════════════════════════════════════════════════
+
 set -euo pipefail
 
 RED='\033[0;31m'; GREEN='\033[0;32m'; YELLOW='\033[1;33m'; NC='\033[0m'
@@ -17,12 +9,12 @@ error() { echo -e "${RED}[✗]${NC} $*" >&2; exit 1; }
 
 [[ $EUID -ne 0 ]] && error "Run as root: sudo $0"
 
-# ── Detect internet interface ──────────────────────────────────────
+
 IFACE=$(ip route | awk '/^default/ {print $5; exit}')
 [[ -z "$IFACE" ]] && error "Cannot detect default network interface"
 info "Internet interface: $IFACE"
 
-# ── Install dependencies ───────────────────────────────────────────
+
 info "Installing build dependencies..."
 if command -v apt &>/dev/null; then
     apt-get update -qq
@@ -35,7 +27,7 @@ else
     warn "Unknown package manager — install gcc, make, libssl-dev manually"
 fi
 
-# ── Build Tomato ───────────────────────────────────────────────────
+
 info "Building Tomato VPN..."
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
@@ -44,20 +36,20 @@ make -s
 install -m 755 tomato /usr/local/bin/tomato
 info "Installed to /usr/local/bin/tomato"
 
-# ── Get password ───────────────────────────────────────────────────
+
 echo ""
 echo -n "Enter VPN password (will be stored in service file): "
 read -rs VPN_PASS
 echo ""
 [[ -z "$VPN_PASS" ]] && error "Password cannot be empty"
 
-# ── Enable IP forwarding ───────────────────────────────────────────
+
 info "Enabling IP forwarding..."
 sysctl -w net.ipv4.ip_forward=1 >/dev/null
 grep -qxF 'net.ipv4.ip_forward=1' /etc/sysctl.conf || \
     echo 'net.ipv4.ip_forward=1' >> /etc/sysctl.conf
 
-# ── Set up iptables NAT ────────────────────────────────────────────
+
 info "Configuring iptables NAT (interface: $IFACE)..."
 iptables -t nat -C POSTROUTING -s 10.0.0.0/24 -o "$IFACE" -j MASQUERADE 2>/dev/null || \
     iptables -t nat -A POSTROUTING -s 10.0.0.0/24 -o "$IFACE" -j MASQUERADE
@@ -66,7 +58,7 @@ iptables -C FORWARD -i tomato0 -j ACCEPT 2>/dev/null || \
 iptables -C FORWARD -o tomato0 -j ACCEPT 2>/dev/null || \
     iptables -A FORWARD -o tomato0 -j ACCEPT
 
-# Persist iptables rules
+
 if command -v netfilter-persistent &>/dev/null; then
     netfilter-persistent save
 elif command -v iptables-save &>/dev/null; then
@@ -75,13 +67,13 @@ elif command -v iptables-save &>/dev/null; then
     info "iptables rules saved to /etc/iptables/rules.v4"
 fi
 
-# ── Open firewall port ─────────────────────────────────────────────
+
 if command -v ufw &>/dev/null && ufw status | grep -q active; then
     info "Opening UDP 5555 in UFW..."
     ufw allow 5555/udp >/dev/null
 fi
 
-# ── systemd service ────────────────────────────────────────────────
+
 info "Creating systemd service..."
 cat > /etc/systemd/system/tomato-vpn.service <<EOF
 [Unit]
@@ -111,7 +103,7 @@ else
     warn "Service failed to start. Check: journalctl -u tomato-vpn -e"
 fi
 
-# ── Print summary ──────────────────────────────────────────────────
+
 PUB_IP=$(curl -s --max-time 5 https://ifconfig.me 2>/dev/null || echo "<your-server-ip>")
 echo ""
 echo -e "${GREEN}══════════════════════════════════════════${NC}"

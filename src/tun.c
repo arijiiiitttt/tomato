@@ -1,13 +1,5 @@
-/* ══════════════════════════════════════════════════════════════════
- *  tun.c — TUN virtual network interface management
- *
- *  Linux  : uses /dev/net/tun with TUNSETIFF ioctl
- *  macOS  : uses kernel utun control socket (no /dev/tun needed)
- *  Windows: stub only — use OpenVPN TAP driver in production
- * ══════════════════════════════════════════════════════════════════ */
 #include "tomato.h"
 
-/* ────────────────────────────────── LINUX ────────────────────────── */
 #ifdef PLATFORM_LINUX
 
 int tun_alloc(tomato_ctx_t *ctx)
@@ -50,31 +42,28 @@ int tun_configure(tomato_ctx_t *ctx)
     sin = (struct sockaddr_in *)&ifr.ifr_addr;
     sin->sin_family = AF_INET;
 
-    /* Local address */
     inet_pton(AF_INET, ctx->tun_ip, &sin->sin_addr);
     if (ioctl(sock, SIOCSIFADDR, &ifr) < 0) {
         perror("SIOCSIFADDR"); close(sock); return -1;
     }
 
-    /* Peer (destination) address */
     inet_pton(AF_INET, ctx->tun_peer, &sin->sin_addr);
     if (ioctl(sock, SIOCSIFDSTADDR, &ifr) < 0) {
         perror("SIOCSIFDSTADDR"); close(sock); return -1;
     }
 
-    /* Netmask */
     inet_pton(AF_INET, "255.255.255.255", &sin->sin_addr);
     if (ioctl(sock, SIOCSIFNETMASK, &ifr) < 0) {
         perror("SIOCSIFNETMASK"); close(sock); return -1;
     }
 
-    /* MTU */
+    
     ifr.ifr_mtu = MTU;
     if (ioctl(sock, SIOCSIFMTU, &ifr) < 0) {
         perror("SIOCSIFMTU"); close(sock); return -1;
     }
 
-    /* Bring up */
+    
     if (ioctl(sock, SIOCGIFFLAGS, &ifr) < 0) {
         perror("SIOCGIFFLAGS"); close(sock); return -1;
     }
@@ -87,9 +76,8 @@ int tun_configure(tomato_ctx_t *ctx)
     return 0;
 }
 
-#endif /* PLATFORM_LINUX */
+#endif 
 
-/* ────────────────────────────────── macOS ────────────────────────── */
 #ifdef PLATFORM_MACOS
 #include <sys/kern_control.h>
 #include <sys/sys_domain.h>
@@ -116,13 +104,13 @@ int tun_alloc(tomato_ctx_t *ctx)
     addr.sc_family  = AF_SYSTEM;
     addr.ss_sysaddr = AF_SYS_CONTROL;
     addr.sc_id      = info.ctl_id;
-    addr.sc_unit    = 0;   /* kernel picks utun0, utun1, … */
+    addr.sc_unit    = 0;   
 
     if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) {
         perror("connect utun"); close(fd); return -1;
     }
 
-    /* Query the actual device name assigned by the kernel */
+   
     char devname[IFNAMSIZ];
     socklen_t devname_len = sizeof(devname);
     if (getsockopt(fd, SYSPROTO_CONTROL, UTUN_OPT_IFNAME,
@@ -136,11 +124,9 @@ int tun_alloc(tomato_ctx_t *ctx)
 
 int tun_configure(tomato_ctx_t *ctx)
 {
-    /* On macOS we call ifconfig via system() since ioctl-based
-       address assignment on utun sockets differs from Linux.        */
     char cmd[256];
 
-    /* ifconfig utunN local_ip peer_ip */
+
     snprintf(cmd, sizeof(cmd), "ifconfig %s %s %s mtu %d up",
              ctx->tun_dev, ctx->tun_ip, ctx->tun_peer, MTU);
     if (system(cmd) != 0) {
@@ -150,19 +136,10 @@ int tun_configure(tomato_ctx_t *ctx)
     return 0;
 }
 
-#endif /* PLATFORM_MACOS */
+#endif 
 
-/* ────────────────────────────── Windows stub ─────────────────────── */
 #ifdef PLATFORM_WINDOWS
-/*
- * Windows TUN support requires the OpenVPN TAP-Windows6 driver or
- * WinTun (used by WireGuard).  This stub compiles cleanly so you can
- * read, study, and build the rest of the code on Windows.
- *
- * To run on Windows:
- *   1. Install WinTun:  https://www.wintun.net/
- *   2. Replace these stubs with the WinTun API calls (wintun.h).
- */
+
 int tun_alloc(tomato_ctx_t *ctx)
 {
     fprintf(stderr,
@@ -177,4 +154,4 @@ int tun_configure(tomato_ctx_t *ctx)
     (void)ctx;
     return -1;
 }
-#endif /* PLATFORM_WINDOWS */
+#endif 

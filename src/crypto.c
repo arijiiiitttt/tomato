@@ -1,15 +1,5 @@
-/* ══════════════════════════════════════════════════════════════════
- *  crypto.c — AES-256-CBC encryption / HMAC-SHA256 authentication
- *
- *  Key derivation : PBKDF2-SHA256, 100 000 iterations
- *  Encryption     : AES-256-CBC, fresh random IV per packet
- *  Authentication : HMAC-SHA256 over (IV || ciphertext)
- *                   verified BEFORE decryption (prevents padding oracle)
- *  HMAC compare   : constant-time (prevents timing attacks)
- * ══════════════════════════════════════════════════════════════════ */
 #include "tomato.h"
 
-/* ── Derive a 256-bit AES key from a password using PBKDF2 ─────── */
 int crypto_derive_key(crypto_ctx_t *ctx, const char *password,
                        const uint8_t *salt)
 {
@@ -26,17 +16,6 @@ int crypto_derive_key(crypto_ctx_t *ctx, const char *password,
     return 0;
 }
 
-/* ── AES-256-CBC encrypt ────────────────────────────────────────── */
-/*
- *  Parameters
- *    plain       : plaintext input buffer
- *    plain_len   : length of plaintext
- *    iv_out      : caller-supplied AES_IV_SIZE-byte buffer; filled with
- *                  a freshly-generated random IV
- *    cipher_out  : caller-supplied buffer of at least plain_len + 16 bytes
- *
- *  Returns ciphertext length on success, -1 on failure.
- */
 int crypto_encrypt(crypto_ctx_t *ctx,
                    const uint8_t *plain,  int plain_len,
                    uint8_t *iv_out, uint8_t *cipher_out)
@@ -67,11 +46,6 @@ done:
     return ret;
 }
 
-/* ── AES-256-CBC decrypt ────────────────────────────────────────── */
-/*
- *  Returns plaintext length on success, -1 on failure.
- *  Always call crypto_verify_hmac() BEFORE calling this function.
- */
 int crypto_decrypt(crypto_ctx_t *ctx,
                    const uint8_t *iv,
                    const uint8_t *cipher, int cipher_len,
@@ -98,7 +72,6 @@ done:
     return ret;
 }
 
-/* ── HMAC-SHA256 ────────────────────────────────────────────────── */
 void crypto_hmac(crypto_ctx_t *ctx,
                  const uint8_t *data, int len,
                  uint8_t *hmac_out)
@@ -110,8 +83,6 @@ void crypto_hmac(crypto_ctx_t *ctx,
          hmac_out, &hmac_len);
 }
 
-/* ── Constant-time HMAC verification ───────────────────────────── */
-/*  Returns 0 if HMAC matches, -1 otherwise. */
 int crypto_verify_hmac(crypto_ctx_t *ctx,
                         const uint8_t *data, int len,
                         const uint8_t *expected)

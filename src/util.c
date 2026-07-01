@@ -1,20 +1,11 @@
-/* ══════════════════════════════════════════════════════════════════
- *  util.c — Logging, banner, and argument parsing
- *
- *  Bugs fixed vs v1.0:
- *    - strncpy(dst, src, INET_ADDRSTRLEN) where dst size == bound
- *      → replaced with snprintf() to guarantee NUL-termination
- * ══════════════════════════════════════════════════════════════════ */
 #include "tomato.h"
-
-/* ── Logging ────────────────────────────────────────────────────── */
 
 static const char *level_str[] = { "INFO", "WARN", "ERROR", "DEBUG" };
 static const char *level_col[] = {
-    "\033[32m",   /* INFO  = green  */
-    "\033[33m",   /* WARN  = yellow */
-    "\033[31m",   /* ERROR = red    */
-    "\033[36m"    /* DEBUG = cyan   */
+    "\033[32m",  
+    "\033[33m",  
+    "\033[31m",   
+    "\033[36m"    
 };
 #define COL_RESET "\033[0m"
 
@@ -42,7 +33,6 @@ void log_msg(tomato_ctx_t *ctx, int level, const char *fmt, ...)
     fprintf(stderr, "\n");
 }
 
-/* ── Banner ─────────────────────────────────────────────────────── */
 
 void print_banner(void)
 {
@@ -64,8 +54,6 @@ void print_banner(void)
 #endif
 }
 
-/* ── Usage ──────────────────────────────────────────────────────── */
-
 void print_usage(const char *prog)
 {
     printf("Usage:\n");
@@ -85,15 +73,11 @@ void print_usage(const char *prog)
     printf("  Client:  sudo ./tomato -c 203.0.113.5 -p mysecret\n\n");
 }
 
-/* ── Safe string copy helper ────────────────────────────────────── */
-/* FIX: replaces strncpy(dst, src, INET_ADDRSTRLEN) which does not
-        guarantee NUL-termination when len == dest size.              */
 static void safe_copy_ip(char *dst, const char *src)
 {
     snprintf(dst, INET_ADDRSTRLEN, "%s", src);
 }
 
-/* ── Argument parser ────────────────────────────────────────────── */
 
 int parse_args(int argc, char **argv,
                tomato_ctx_t *ctx,
